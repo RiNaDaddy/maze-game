@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>미로찾기 업그레이드</title>
+<style>
+    body { margin:0; display:flex; justify-content:center; align-items:center; height:100vh; background:#f0f0f0; flex-direction: column; font-family:sans-serif; }
+    canvas { border:2px solid #333; touch-action: none; }
+    #menu { display:flex; flex-direction: column; align-items: center; }
+    button { margin: 5px; padding: 10px 20px; font-size: 18px; }
+    #score { margin-top:10px; font-size: 18px; }
+</style>
+</head>
+<body>
+
+<div id="menu">
+    <h1>미로찾기 업그레이드</h1>
+    <p>캐릭터 선택:</p>
+    <button onclick="startGame('hyeri')">혜리</button>
+    <button onclick="startGame('yoona')">유나</button>
+    <p>난이도:</p>
+    <button onclick="setDifficulty('easy')">쉬움</button>
+    <button onclick="setDifficulty('medium')">보통</button>
+    <button onclick="setDifficulty('hard')">어려움</button>
+    <div id="score"></div>
+</div>
+
+<canvas id="gameCanvas" style="display:none;"></canvas>
+
+<script>
+// --- 이미지 로드 ---
+const images = {};
+function loadImages(sources, callback) {
+    let loadedImages = 0;
+    let numImages = Object.keys(sources).length;
+    for (let key in sources) {
+        images[key] = new Image();
+        images[key].src = sources[key];
+        images[key].onload = () => {
+            loadedImages++;
+            if (loadedImages === numImages) callback();
+        };
+    }
+}
+
+// --- 변수 ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let TILE, rows, cols;
+let player, treasures, maze, score=0;
+let difficulty='medium';
+let moveCount=0;
+
+// --- 난이도 설정 ---
+function setDifficulty(level){ difficulty=level; document.getElementById('score').innerText='난이도: '+level; }
+
+// --- 미로 생성 (DFS) ---
+function generateMaze(width, height){
+    let maze = Array(height).fill().map(()=>Array(width).fill(1));
+    function shuffle(arr){
+        for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]];} return arr;
+    }
+    function carve(x,y){
+        maze[y][x]=0;
+        let dirs = shuffle([[0,-2],[2,0],[0,2],[-2,0]]);
+        for(let [dx,dy] of dirs){
+            let nx=x+dx, ny=y+dy;
+            if(ny>0 && ny<height && nx>0 && nx<width && maze[ny][nx]===1){
+                maze[y+dy/2][x+dx/2]=0;
+                carve(nx,ny);
+            }
+        }
+    }
+    carve(1,1);
+    return maze;
+}
+
+// --- 보물 배치 ---
+function placeTreasures(num){
+    let positions=[];
+    while(positions.length<num){
+        let x=Math.floor(Math.random()*(cols-2))+1;
+        let y=Math.floor(Math.random()*(rows-2))+1;
+        if(maze[y][x]===0 && !positions.some(p=>p.x===x && p.y===y) && (x!==1 || y!==1)){
+            positions.push({x,y});
+        }
+    }
+    return positions;
+}
+
+// --- 게임 시작 ---
+function startGame(char){
+    document.getElementById('menu').style.display='none';
+    canvas.style.display='block';
+
+    const minSize = Math.min(window.innerWidth, window.innerHeight) - 20;
+    rows = cols = difficulty==='easy'?11:difficulty==='medium'?15:21;
+    TILE = Math.floor(minSize / cols);
+    canvas.width = TILE*cols; canvas.height = TILE*rows;
+
+    maze = generateMaze(cols, rows);
+    player = { x:1, y:1, img:char, frame:0 };
+    treasures = placeTreasures(difficulty==='easy'?1:difficulty==='medium'?2:4);
+    score=0; moveCount=0;
+    updateScore();
+    draw();
+}
+
+// --- 점수 표시 ---
+function updateScore(){ document.getElementById('score').innerText=`점수: ${score} / 이동횟수: ${moveCount}`; }
+
+// --- 게임 그리기 ---
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(let y=0;y<rows;y++){
+        for(let x=0;x<cols;x++){
+            ctx.fillStyle = maze[y][x]===1?'#333':'#fff';
+            ctx.fillRect(x*TILE,y*TILE,TILE,TILE);
+        }
+    }
+    // 보물 그리기
+    treasures.forEach(t=>ctx.drawImage(images['dad'],t.x*TILE,t.y*TILE,TILE,TILE));
+    // 플레이어 애니메이션
+    ctx.drawImage(images[player.img], player.x*TILE, player.y*TILE, TILE, TILE);
+}
+
+// --- 이동 처리 ---
+function move(dx,dy){
+    let nx=player.x+dx, ny=player.y+dy;
+    if(nx>=0 && nx<cols && ny>=0 && ny<rows && maze[ny][nx]===0){
+        player.x=nx; player.y=ny; moveCount++;
+        checkTreasure();
+        draw();
+        updateScore();
+    }
+}
+
+// --- 보물 체크 ---
+function checkTreasure(){
+    for(let i=treasures.length-1;i>=0;i--){
+        if(player.x===treasures[i].x && player.y===treasures[i].y){
+            treasures.splice(i,1); score++;
+            if(treasures.length===0) setTimeout(()=>{ alert('🎉 모든 보물을 찾았어요!'); startGame(player.img); },100);
+        }
+    }
+}
+
+// --- 키보드 ---
+document.addEventListener('keydown',e=>{
+    switch(e.key){
+        case 'ArrowUp': move(0,-1); break;
+        case 'ArrowDown': move(0,1); break;
+        case 'ArrowLeft': move(-1,0); break;
+        case 'ArrowRight': move(1,0); break;
+    }
+});
+
+// --- 터치 ---
+let startX,startY;
+canvas.addEventListener('touchstart', e=>{ startX=e.touches[0].clientX; startY=e.touches[0].clientY; });
+canvas.addEventListener('touchend', e=>{
+    let dx=e.changedTouches[0].clientX-startX;
+    let dy=e.changedTouches[0].clientY-startY;
+    if(Math.abs(dx)>Math.abs(dy)){ dx>0?move(1,0):move(-1,0); } else { dy>0?move(0,1):move(0,-1); }
+});
+
+// --- 이미지 로드 ---
+loadImages({hyeri:'hyeri.png',yoona:'yoona.png',dad:'dad.png'},()=>{ console.log('이미지 준비 완료'); });
+</script>
+
+</body>
+</html>
