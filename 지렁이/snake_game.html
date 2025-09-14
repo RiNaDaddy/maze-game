@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>지렁이 게임</title>
+  <style>
+    body { text-align: center; background: #eee; }
+    canvas { background: #fff; border: 2px solid #444; display: block; margin: 10px auto; }
+    #score { font-size: 22px; margin: 10px; }
+    .btns { display: grid; grid-template-columns: 60px 60px 60px; gap: 5px; justify-content:center; }
+    .btns button { font-size:20px; padding:10px; }
+  </style>
+</head>
+<body>
+  <h1>지렁이 게임</h1>
+  <div id="score">점수: 0</div>
+  <canvas id="game" width="400" height="400"></canvas>
+  <div class="btns">
+    <div></div><button onclick="setDir('UP')">▲</button><div></div>
+    <button onclick="setDir('LEFT')">◀</button>
+    <button onclick="setDir('DOWN')">▼</button>
+    <button onclick="setDir('RIGHT')">▶</button>
+  </div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const grid = 20;
+const cols = canvas.width / grid;
+const rows = canvas.height / grid;
+
+const headImg = new Image(); headImg.src = "worm_head.png";
+const foods = [
+  {img:new Image(), name:"hyeri", src:"food_hyeri.png"},
+  {img:new Image(), name:"dad", src:"food_dad.png"},
+  {img:new Image(), name:"mom", src:"food_mom.png"}
+];
+foods.forEach(f => f.img.src = f.src);
+
+let snake = [{x:10, y:10, img:headImg}];
+let food = spawnFood();
+let dx = 1, dy = 0;
+let score = 0;
+
+function spawnFood(){
+  return { ...foods[Math.floor(Math.random()*foods.length)], 
+           x: Math.floor(Math.random()*cols),
+           y: Math.floor(Math.random()*rows) };
+}
+
+document.addEventListener("keydown", e=>{
+  if(e.key==="ArrowUp" && dy===0){dx=0;dy=-1;}
+  if(e.key==="ArrowDown" && dy===0){dx=0;dy=1;}
+  if(e.key==="ArrowLeft" && dx===0){dx=-1;dy=0;}
+  if(e.key==="ArrowRight"&& dx===0){dx=1;dy=0;}
+});
+
+function setDir(dir){
+  if(dir==="UP" && dy===0){dx=0;dy=-1;}
+  if(dir==="DOWN" && dy===0){dx=0;dy=1;}
+  if(dir==="LEFT" && dx===0){dx=-1;dy=0;}
+  if(dir==="RIGHT"&& dx===0){dx=1;dy=0;}
+}
+
+function gameLoop(){
+  const oldHead = snake[0];
+
+  // 1) 머리의 위치만 계산
+  const newHead = { x: oldHead.x + dx, y: oldHead.y + dy, img: headImg };
+
+  // 2) 충돌 체크
+  if(newHead.x<0 || newHead.y<0 || newHead.x>=cols || newHead.y>=rows){
+    alert("게임오버!"); return;
+  }
+  for(let s of snake){ if(s.x===newHead.x && s.y===newHead.y){ alert("게임오버!"); return; } }
+
+  // 3) 먹이 먹음?
+  if(newHead.x === food.x && newHead.y === food.y){
+    // 꼬리 하나 추가 = 먹은 먹이의 이미지
+    const bodyPart = { x: oldHead.x, y: oldHead.y, img: food.img };
+
+    // 새 배열 만들기: [머리, 기존 몸… , 새 꼬리]
+    snake = [newHead, ...snake.map((p,i)=> i===0 ? bodyPart : p)];
+    score++;
+    document.getElementById("score").innerText = "점수: "+score;
+    food = spawnFood();
+  }else{
+    // 이동만: 머리 앞에 붙이고, 맨 뒤 제거
+    snake.pop();
+    snake.unshift(newHead);
+  }
+  draw();
+  setTimeout(gameLoop, 150);
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // 음식
+  ctx.drawImage(food.img, food.x*grid, food.y*grid, grid, grid);
+  // 지렁이
+  snake.forEach((part,i)=>{
+    ctx.drawImage(part.img, part.x*grid, part.y*grid, grid, grid);
+  });
+}
+
+window.onload = ()=>gameLoop();
+</script>
+</body>
+</html>
